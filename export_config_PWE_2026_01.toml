@@ -1,0 +1,12 @@
+output_path = "registration_details_PWE_2026_01.xlsx"
+
+[[sheets]]
+name = "Registration"
+source = "registration_details_PWE_2026_01.csv"
+title = "Registration Details"
+subtitle = "Generated: {date}"
+[[sheets]]
+name = "Payment"
+source = "payment_status_PWE_2026_01.csv"
+title = "Payment"
+subtitle = "Generated: {date}"

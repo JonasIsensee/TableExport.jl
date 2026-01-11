@@ -17,7 +17,7 @@ using LibXLSXWriter: workbook_new, workbook_close, workbook_add_worksheet, workb
 using CSV
 using Dates
 
-export export_tables, generate_config, ExportConfig, SheetConfig, ColumnConfig
+export export_tables, generate_config, ExportConfig, SheetConfig, ColumnConfig, SheetData
 
 # ============================================================================
 # Configuration Structures
@@ -41,10 +41,17 @@ Base.@kwdef mutable struct ColumnConfig
     format_rules::Vector{Dict{Symbol, Any}} = Dict{Symbol, Any}[]
 end
 
+"""In-memory table data (headers + rows)"""
+Base.@kwdef struct SheetData
+    headers::Vector{String}
+    rows::Vector{Vector{Any}}
+end
+
 """Configuration for a single sheet"""
 Base.@kwdef mutable struct SheetConfig
     name::String = "Sheet1"                          # Sheet name
-    source::Union{String, Matrix, Nothing} = nothing # CSV path or data matrix
+    source::Union{String, AbstractMatrix, SheetData, AbstractVector{<:AbstractVector}, Nothing} = nothing # CSV path or in-memory data
+    headers::Union{Vector{String}, Nothing} = nothing # Optional headers for in-memory sources
 
     # Title section
     title::Union{String, Nothing} = nothing
@@ -106,6 +113,70 @@ struct DetectedColumnInfo
     max_length::Int
     has_multiline::Bool
     suggested_width::Float64
+end
+
+to_cell_value(val) = val === missing ? "" : string(val)
+
+"""Generate default column headers (Column 1, Column 2, ... )"""
+default_headers(count::Int) = ["Column $(i)" for i in 1:count]
+
+"""Normalize a sheet's source into headers and string data rows"""
+function prepare_sheet_data(sheet_config::SheetConfig)
+    source = sheet_config.source
+    headers_override = sheet_config.headers
+
+    # CSV source (existing behavior)
+    if isa(source, String)
+        csv_data = CSV.File(source; stringtype=String)
+        headers = String.(propertynames(csv_data))
+        data = [String[string(ismissing(row[col]) ? "" : row[col])
+                      for col in propertynames(csv_data)]
+                for row in csv_data]
+        return headers, data
+    end
+
+    # SheetData wrapper (headers + rows provided together)
+    if isa(source, SheetData)
+        if headers_override !== nothing
+            throw(ArgumentError("Do not supply headers in SheetConfig when using SheetData; use SheetData.headers instead."))
+        end
+        headers = copy(source.headers)
+        col_count = length(headers)
+        data = Vector{Vector{String}}()
+        for row in source.rows
+            if length(row) != col_count
+                throw(ArgumentError("Row length $(length(row)) does not match headers length $(col_count)"))
+            end
+            push!(data, [to_cell_value(v) for v in row])
+        end
+        return headers, data
+    end
+
+    # Matrix source
+    if source isa AbstractMatrix
+        col_count = size(source, 2)
+        headers = headers_override === nothing ? default_headers(col_count) : headers_override
+        if length(headers) != col_count
+            throw(ArgumentError("headers length $(length(headers)) does not match matrix column count $(col_count)"))
+        end
+        data = [ [to_cell_value(source[i, j]) for j in 1:col_count] for i in 1:size(source, 1) ]
+        return headers, data
+    end
+
+    # Vector-of-vectors (ragged allowed, will be padded with "")
+    if source isa AbstractVector{<:AbstractVector}
+        col_count = headers_override === nothing ? (isempty(source) ? 0 : maximum(length.(source))) : length(headers_override)
+        headers = headers_override === nothing ? default_headers(col_count) : headers_override
+
+        if any(length(row) > col_count for row in source)
+            throw(ArgumentError("A row has more elements than the provided headers"))
+        end
+
+        data = [ [to_cell_value(j <= length(row) ? row[j] : "") for j in 1:col_count] for row in source ]
+        return headers, data
+    end
+
+    throw(ArgumentError("Unsupported sheet source type: $(typeof(source))"))
 end
 
 """Analyze a column to detect its properties"""
@@ -363,22 +434,9 @@ end
 """Export a single sheet to the workbook"""
 function export_sheet!(workbook, sheet_config::SheetConfig)
     # Load data
-    if isnothing(sheet_config.source)
-        error("Sheet source must be specified")
-    end
+    isnothing(sheet_config.source) && error("Sheet source must be specified")
 
-    headers, data = if isa(sheet_config.source, String)
-        # Load from CSV
-        csv_data = CSV.File(sheet_config.source; stringtype=String)
-        headers = String.(propertynames(csv_data))
-        data = [String[string(ismissing(row[col]) ? "" : row[col])
-                      for col in propertynames(csv_data)]
-                for row in csv_data]
-        headers, data
-    else
-        # Use provided data matrix
-        error("Direct data matrix not yet implemented")
-    end
+    headers, data = prepare_sheet_data(sheet_config)
 
     # Analyze columns
     detected_cols = Dict{Int, DetectedColumnInfo}()

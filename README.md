@@ -358,6 +358,33 @@ save_config(config, "my_config.toml")
 # Load and use saved config
 config = load_config("my_config.toml")
 export_tables(config)
+
+### In-memory data (no CSV)
+
+You can skip intermediate CSV files and export in-memory tables:
+
+```julia
+include("TableExport.jl")
+using .TableExport
+
+rows = [
+  ["Alice", "Yes"],
+  ["Bob", "No"]
+]
+
+config = ExportConfig(
+  output_path="report.xlsx",
+  sheets=[
+    SheetConfig(
+      name="Live",
+      headers=["Name", "Paid"],
+      source=rows  # also accepts Matrix or SheetData(headers=..., rows=...)
+    )
+  ]
+)
+
+export_tables(config)
+```
 ```
 
 ## Color Reference

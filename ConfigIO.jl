@@ -63,7 +63,10 @@ function sheet_config_to_dict(sheet::TableExport.SheetConfig)::Dict{String, Any}
         "name" => sheet.name
     )
 
-    !isnothing(sheet.source) && (d["source"] = sheet.source)
+    if !isnothing(sheet.source) && sheet.source isa String
+        d["source"] = sheet.source
+    end
+    !isnothing(sheet.headers) && (d["headers"] = sheet.headers)
     !isnothing(sheet.title) && (d["title"] = sheet.title)
     !isnothing(sheet.subtitle) && (d["subtitle"] = sheet.subtitle)
 
@@ -175,6 +178,7 @@ function dict_to_sheet_config(d::Dict{String, Any})::TableExport.SheetConfig
     sheet = TableExport.SheetConfig(name=d["name"])
 
     haskey(d, "source") && (sheet.source = d["source"])
+    haskey(d, "headers") && (sheet.headers = d["headers"])
     haskey(d, "title") && (sheet.title = d["title"])
     haskey(d, "subtitle") && (sheet.subtitle = d["subtitle"])
 

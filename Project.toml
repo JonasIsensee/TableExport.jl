@@ -1,3 +1,7 @@
+name = "TableExport"
+uuid = "d40d089f-2874-4e7a-b862-5b61c18daa50"
+version = "0.1.0"
+
 [deps]
 ArgParse = "c7e460c6-2fb9-53a9-8c5b-16f535851c63"
 CSV = "336ed68f-0bac-5ca0-87d4-7b16caf5d00b"
